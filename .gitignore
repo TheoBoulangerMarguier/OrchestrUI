@@ -1,0 +1,11 @@
+# Build output
+/target/
+/build/
+/out/
+/dist/
+
+# rustfmt backup files
+**/*.rs.bk
+
+# MSVC debug symbols from Windows builds
+*.pdb
