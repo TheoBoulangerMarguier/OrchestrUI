@@ -1,0 +1,15 @@
+[package]
+name = "orchestre-gui"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Kickoff crate for the Orchestre GUI. Toolchain check only."
+license = "MIT"
+
+[lib]
+name = "orchestre_gui"
+path = "src/lib.rs"
+
+[[bin]]
+name = "orchestre-gui"
+path = "src/main.rs"
