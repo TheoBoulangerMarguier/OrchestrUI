@@ -1,0 +1,30 @@
+# Build output
+/target/
+/build/
+/out/
+/dist/
+
+# rustfmt backup files
+**/*.rs.bk
+
+# MSVC debug symbols from Windows builds
+*.pdb
+
+# Secrets and local environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+credentials
+credentials.*
+credentials.json
+**/credentials.json
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519
+secrets/
