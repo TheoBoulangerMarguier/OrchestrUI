@@ -1,0 +1,60 @@
+name: Toolkit spike
+
+on:
+  push:
+    branches: ["cursor/**"]
+    paths: ["spike/**", ".github/workflows/spike.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: spike
+          save-if: true
+
+      - name: Build
+        working-directory: spike
+        run: cargo build --release --locked
+
+      - name: Download PresentMon
+        run: |
+          $url = 'https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe'
+          $exe = Join-Path $env:RUNNER_TEMP 'PresentMon.exe'
+          Invoke-WebRequest -Uri $url -OutFile $exe
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash
+          if ($hash -ne '809c339627136cb618b1c702a330045614d90bed42a9a4c74f0d817d8142845a') {
+            throw "unexpected PresentMon hash $hash"
+          }
+
+      - name: Measure
+        timeout-minutes: 15
+        run: >
+          ./spike/harness.ps1 -Exe spike/target/release/gui-spike.exe -OutDir results
+          -PresentMon (Join-Path $env:RUNNER_TEMP 'PresentMon.exe')
+
+      - name: Try Japanese and Chinese IME
+        timeout-minutes: 20
+        continue-on-error: true
+        run: ./spike/ime.ps1 -Exe spike/target/release/gui-spike.exe -OutDir results/ime
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spike-results
+          path: results
