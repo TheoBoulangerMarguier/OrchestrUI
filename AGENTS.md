@@ -1,6 +1,6 @@
 # Orchestre GUI
 
-Kickoff crate for the Orchestre GUI. It only proves that the Rust toolchain works. Product chrome is not implemented here.
+Windows GUI client for the Orchestre orchestrator. GPUI 0.3 and GPUI Kit 1.2. Protocol types are vendored from Orchestre commit `e4bf58d` in `vendor/orchestre-protocol`.
 
 ## Commands
 
@@ -22,6 +22,8 @@ cargo install cargo-audit --locked --version 0.23.0
 ```
 
 CI downloads gitleaks 8.30.1 for the secret scan. Locally, install that same release if `gitleaks` is not already on `PATH`.
+
+Windows CI is the proof that the window builds. A Linux build is only a development aid.
 
 ## Done
 

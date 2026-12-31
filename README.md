@@ -1,14 +1,31 @@
 # Orchestre GUI
 
-Kickoff crate. `cargo build` and `cargo test` only prove that the Rust toolchain works. There is no GPUI window and no product chrome yet.
+Windows client for the Orchestre orchestrator. The window is GPUI 0.3 with GPUI Kit 1.2. It speaks protocol 1.0.
 
-## Build
+Until the orchestrator process is listening on its named pipe, the GUI starts a local fake server that speaks the same protocol. The fake server never calls a model.
+
+## Run
 
 ```text
-cargo build
-cargo test
+cargo run --bin orchestre-gui
+cargo run --bin orchestre-gui -- --demo
+cargo run --bin orchestre-fake
 ```
 
-See `AGENTS.md` for the check commands used in CI.
+`--demo` opens a trusted fake session and sends one message, so the permission prompt appears.
+
+Settings live in `%APPDATA%\Orchestre\gui.toml`. They never hold an API key.
+
+## Checks
+
+```text
+cargo fmt --all -- --check
+cargo clippy --all-targets --all-features -- -D warnings
+cargo test --all-targets --all-features
+cargo audit
+gitleaks git --redact --verbose --exit-code 1
+```
+
+See `docs/install.md` for the Windows zip and per-user install script, and `docs/toolkit.md` for the toolkit choice.
 
 The orchestrator lives in the `Orchestre` repository.
