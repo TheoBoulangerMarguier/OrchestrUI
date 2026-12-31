@@ -2,7 +2,9 @@
 
 Windows client for the Orchestre orchestrator. The window is GPUI 0.3 with GPUI Kit 1.2. It speaks protocol 1.0.
 
-Until the orchestrator process is listening on its named pipe, the GUI starts a local fake server that speaks the same protocol. The fake server never calls a model.
+Until the orchestrator speaks protocol 1.0 on its named pipe, the GUI starts a local fake server that speaks the same protocol. The fake server never calls a model.
+
+Orchestre `a22aeb3` includes the MS2 command-line client. That client is a text chat and a one-shot `run`. It does not read protocol commands and it does not open the named pipe. The GUI therefore stays on the fake server. Scraping the chat text would not be a protocol connection.
 
 ## Run
 
