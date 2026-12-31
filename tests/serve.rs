@@ -63,8 +63,10 @@ fn serve_hello_starts_a_fake_turn_and_auto_falls_back_when_serve_is_missing() {
         });
         assert!(
             view.session_id.is_some(),
-            "start_session failed: {:?}",
-            view.last_error
+            "start_session failed: welcomed={} last_error={:?} code={:?}",
+            view.welcomed,
+            view.last_error,
+            view.last_error_code
         );
 
         connection
