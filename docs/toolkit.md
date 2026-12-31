@@ -21,4 +21,4 @@ Remeasure Pinyin, Narrator, and frame presentation on a Windows 10 PC. The GitHu
 
 ## Protocol pin
 
-Message types come from Orchestre commit `6cb80cc7ce76a0dee59187ee3b393da3e2ede7706706973b847df7448ed7672e`. Cargo cannot fetch that repository (`unknown remote object format 'sha256'`), so the crate is vendored in `vendor/orchestre-protocol`.
+Message types come from Orchestre commit `398baefac9e2fe723c7f20d8902d68db835dff3a25ae1206ee457b7efb9af96e`. Cargo cannot fetch that repository (`unknown remote object format 'sha256'`), so the crate is vendored in `vendor/orchestre-protocol`.

@@ -1,5 +1,5 @@
 Vendored from https://github.com/TheoBoulangerMarguier/Orchestre
-commit 6cb80cc7ce76a0dee59187ee3b393da3e2ede7706706973b847df7448ed7672e
+commit 398baefac9e2fe723c7f20d8902d68db835dff3a25ae1206ee457b7efb9af96e
 crate crates/orchestre-protocol
 
 Cargo on this toolchain cannot fetch that repository because it uses SHA-256 object IDs

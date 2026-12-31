@@ -1,4 +1,4 @@
-//! A local stand-in for the orchestrator. It speaks protocol 1.0 and never calls a model.
+//! A local stand-in for the orchestrator. It speaks the vendored protocol and never calls a model.
 
 use crate::frames::{read_command, write_server};
 use orchestre_protocol::{
@@ -432,6 +432,14 @@ fn handle_client(stream: TcpStream) -> std::io::Result<()> {
             }
             Command::Continue => {
                 send_status(&mut writer, Status::Idle)?;
+            }
+            // The fake server has no repository. A newer client may still send this command.
+            Command::GitAction { .. } => {
+                send_error(
+                    &mut writer,
+                    ErrorCode::BadRequest,
+                    "git_action is not available",
+                )?;
             }
         }
     }

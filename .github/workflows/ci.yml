@@ -44,7 +44,7 @@ jobs:
           $dest = Join-Path $env:RUNNER_TEMP "Orchestre"
           if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
           git clone --filter=blob:none https://github.com/TheoBoulangerMarguier/Orchestre.git $dest
-          git -C $dest checkout --detach 6cb80cc7ce76a0dee59187ee3b393da3e2ede7706706973b847df7448ed7672e
+          git -C $dest checkout --detach 398baefac9e2fe723c7f20d8902d68db835dff3a25ae1206ee457b7efb9af96e
           cargo build --manifest-path (Join-Path $dest "Cargo.toml") -p orchestre-cli
           $bin = Join-Path $dest "target/debug/orchestre.exe"
           if (-not (Test-Path $bin)) { throw "orchestre.exe was not built" }

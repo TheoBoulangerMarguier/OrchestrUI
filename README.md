@@ -1,6 +1,6 @@
 # Orchestre GUI
 
-Windows client for the Orchestre orchestrator. The window is GPUI 0.3 with GPUI Kit 1.2. It speaks protocol 1.0.
+Windows client for the Orchestre orchestrator. The window is GPUI 0.3 with GPUI Kit 1.2. It speaks the protocol vendored from Orchestre `398baef`. A newer minor only adds message types, which the window ignores. A client whose `hello` minor is 0 can still connect.
 
 The window connects to `orchestre serve`. On Windows that endpoint is the named pipe `\\.\pipe\orchestre-<user SID>`. The first frame is `hello`. The GUI does not scrape `orchestre chat` or `orchestre run`.
 

@@ -207,6 +207,7 @@ impl SessionView {
                     text: format!("History compacted: {}", compacted.summary),
                 });
             }
+            Event::GitStatus(_) | Event::GitFinished(_) => {}
             Event::ModelRequest(_) | Event::Unknown { .. } => {}
         }
     }
