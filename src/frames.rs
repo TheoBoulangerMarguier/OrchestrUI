@@ -46,21 +46,45 @@ fn write_line(writer: &mut impl Write, line: &str) -> Result<(), FrameError> {
 }
 
 pub fn read_line(reader: &mut impl BufRead) -> Result<Option<String>, FrameError> {
-    let mut line = String::new();
-    let n = reader.read_line(&mut line)?;
-    if n == 0 {
-        return Ok(None);
+    let mut buf = Vec::new();
+    loop {
+        let available = reader.fill_buf()?;
+        if available.is_empty() {
+            if buf.is_empty() {
+                return Ok(None);
+            }
+            break;
+        }
+        if let Some(newline) = available.iter().position(|&byte| byte == b'\n') {
+            let take = newline + 1;
+            // The newline may sit one byte past the cap. Anything longer is refused
+            // before the rest of the line is read.
+            if buf.len() + newline > MAX_FRAME_BYTES {
+                return Err(FrameError::TooLong);
+            }
+            buf.extend_from_slice(&available[..take]);
+            reader.consume(take);
+            break;
+        }
+        if buf.len() + available.len() > MAX_FRAME_BYTES {
+            return Err(FrameError::TooLong);
+        }
+        let take = available.len();
+        buf.extend_from_slice(available);
+        reader.consume(take);
     }
-    if line.len() > MAX_FRAME_BYTES + 1 {
-        return Err(FrameError::TooLong);
-    }
-    if line.ends_with('\n') {
-        line.pop();
-        if line.ends_with('\r') {
-            line.pop();
+    if buf.last() == Some(&b'\n') {
+        buf.pop();
+        if buf.last() == Some(&b'\r') {
+            buf.pop();
         }
     }
-    Ok(Some(line))
+    if buf.len() > MAX_FRAME_BYTES {
+        return Err(FrameError::TooLong);
+    }
+    String::from_utf8(buf).map(Some).map_err(|error| {
+        FrameError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+    })
 }
 
 pub fn read_command(reader: &mut impl BufRead) -> Result<Option<Command>, FrameError> {
@@ -105,5 +129,62 @@ mod tests {
                 text: "hello".into()
             }
         );
+    }
+
+    #[test]
+    fn read_line_keeps_a_short_frame_and_strips_crlf() {
+        let mut cursor = Cursor::new(b"{\"type\":\"hello\"}\r\nnext\n".to_vec());
+        assert_eq!(
+            read_line(&mut cursor).unwrap().as_deref(),
+            Some("{\"type\":\"hello\"}")
+        );
+        assert_eq!(read_line(&mut cursor).unwrap().as_deref(), Some("next"));
+    }
+
+    #[test]
+    fn read_line_accepts_a_frame_at_the_cap() {
+        let mut input = vec![b'a'; MAX_FRAME_BYTES];
+        input.push(b'\n');
+        let mut cursor = Cursor::new(input);
+        let line = read_line(&mut cursor).unwrap().unwrap();
+        assert_eq!(line.len(), MAX_FRAME_BYTES);
+    }
+
+    #[test]
+    fn read_line_stops_at_the_frame_cap_before_the_line_ends() {
+        let extra = 256 * 1024;
+        let mut input = vec![b'a'; MAX_FRAME_BYTES + extra];
+        input.push(b'\n');
+        let total = input.len();
+        let mut reader = Counting {
+            inner: Cursor::new(input),
+            read: 0,
+        };
+        let error = read_line(&mut std::io::BufReader::new(&mut reader)).unwrap_err();
+        assert!(matches!(error, FrameError::TooLong));
+        assert!(
+            reader.read < total,
+            "reader consumed {} of {} bytes",
+            reader.read,
+            total
+        );
+        assert!(
+            reader.read <= MAX_FRAME_BYTES + 8 * 1024,
+            "reader buffered past the cap: {}",
+            reader.read
+        );
+    }
+
+    struct Counting<R> {
+        inner: R,
+        read: usize,
+    }
+
+    impl<R: std::io::Read> std::io::Read for Counting<R> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let n = self.inner.read(buf)?;
+            self.read += n;
+            Ok(n)
+        }
     }
 }

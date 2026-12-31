@@ -86,19 +86,8 @@ pub fn orchestrator_pipe_name() -> io::Result<String> {
 
 #[cfg(windows)]
 fn current_user_sid() -> io::Result<String> {
-    use std::os::windows::process::CommandExt;
-    let output = std::process::Command::new("whoami")
-        .args(["/user", "/fo", "csv", "/nh"])
-        .creation_flags(0x08000000)
-        .output()?;
-    let text = String::from_utf8_lossy(&output.stdout);
-    let sid = text
-        .split(',')
-        .nth(1)
-        .map(|part| part.trim().trim_matches('"').to_string())
-        .filter(|sid| sid.starts_with("S-1-"))
-        .ok_or_else(|| io::Error::other("could not read the current user SID"))?;
-    Ok(sid)
+    let sid = process_user_sid(unsafe { windows::Win32::System::Threading::GetCurrentProcess() })?;
+    sid_to_string(&sid)
 }
 
 #[cfg(windows)]
@@ -122,14 +111,17 @@ impl PipeConn {
     fn connect(name: &str) -> io::Result<Self> {
         use std::ffi::OsStr;
         use std::os::windows::ffi::OsStrExt;
-        use windows::Win32::Foundation::GENERIC_READ;
+        use windows::Win32::Foundation::{CloseHandle, GENERIC_READ};
         use windows::Win32::Storage::FileSystem::{
             CreateFileW, FILE_FLAG_OVERLAPPED, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+            SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT,
         };
         let wide: Vec<u16> = OsStr::new(name)
             .encode_wide()
             .chain(std::iter::once(0))
             .collect();
+        // Identification lets the server learn who connected. It must not be able
+        // to impersonate this process. Another program can take the pipe name first.
         let handle = unsafe {
             CreateFileW(
                 windows::core::PCWSTR(wide.as_ptr()),
@@ -137,12 +129,115 @@ impl PipeConn {
                 FILE_SHARE_READ | FILE_SHARE_WRITE,
                 None,
                 OPEN_EXISTING,
-                FILE_FLAG_OVERLAPPED,
+                FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION,
                 None,
             )
         }
         .map_err(win_error)?;
+        if let Err(error) = check_server_user(handle) {
+            unsafe {
+                let _ = CloseHandle(handle);
+            }
+            return Err(error);
+        }
         Ok(Self { handle })
+    }
+}
+
+/// The pipe name can be taken by another program first. Refuse a server that
+/// does not run as this user before any protocol frame is sent.
+#[cfg(windows)]
+fn check_server_user(handle: windows::Win32::Foundation::HANDLE) -> io::Result<()> {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Pipes::GetNamedPipeServerProcessId;
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+
+    let mut pid = 0u32;
+    unsafe { GetNamedPipeServerProcessId(handle, &mut pid) }.map_err(win_error)?;
+    let process =
+        unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.map_err(win_error)?;
+    let server = process_user_sid(process);
+    unsafe {
+        let _ = CloseHandle(process);
+    }
+    let server = server?;
+    let user = process_user_sid(unsafe { windows::Win32::System::Threading::GetCurrentProcess() })?;
+    if server != user {
+        return Err(io::Error::other(
+            "named pipe server is not running as this user",
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn process_user_sid(process: windows::Win32::Foundation::HANDLE) -> io::Result<Vec<u8>> {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::Security::{
+        CopySid, GetLengthSid, GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER,
+    };
+    use windows::Win32::System::Threading::OpenProcessToken;
+
+    let mut token = windows::Win32::Foundation::HANDLE::default();
+    unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token) }.map_err(win_error)?;
+    let mut needed = 0u32;
+    let _ = unsafe { GetTokenInformation(token, TokenUser, None, 0, &mut needed) };
+    if needed == 0 {
+        unsafe {
+            let _ = CloseHandle(token);
+        }
+        return Err(io::Error::other("could not read the process user"));
+    }
+    let mut buf = vec![0u8; needed as usize];
+    let info = unsafe {
+        GetTokenInformation(
+            token,
+            TokenUser,
+            Some(buf.as_mut_ptr().cast()),
+            needed,
+            &mut needed,
+        )
+    };
+    if let Err(error) = info {
+        unsafe {
+            let _ = CloseHandle(token);
+        }
+        return Err(win_error(error));
+    }
+    let sid = unsafe { (*(buf.as_ptr().cast::<TOKEN_USER>())).User.Sid };
+    let len = unsafe { GetLengthSid(sid) };
+    let mut copy = vec![0u8; len as usize];
+    let copied = unsafe {
+        CopySid(
+            len,
+            windows::Win32::Security::PSID(copy.as_mut_ptr().cast()),
+            sid,
+        )
+    };
+    unsafe {
+        let _ = CloseHandle(token);
+    }
+    copied.map_err(win_error)?;
+    Ok(copy)
+}
+
+#[cfg(windows)]
+fn sid_to_string(sid: &[u8]) -> io::Result<String> {
+    use windows::Win32::Foundation::{LocalFree, HLOCAL};
+    use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
+    use windows::Win32::Security::PSID;
+
+    let mut text = windows::core::PWSTR::null();
+    unsafe { ConvertSidToStringSidW(PSID(sid.as_ptr() as *mut _), &mut text) }
+        .map_err(win_error)?;
+    let sid = unsafe { text.to_string() }.map_err(|error| io::Error::other(error.to_string()))?;
+    unsafe {
+        let _ = LocalFree(Some(HLOCAL(text.0.cast())));
+    }
+    if sid.starts_with("S-1-") {
+        Ok(sid)
+    } else {
+        Err(io::Error::other("could not read the current user SID"))
     }
 }
 
@@ -289,5 +384,97 @@ impl Stream for PipeConn {
         }
         .map_err(win_error)?;
         Ok(Box::new(PipeConn { handle: dup }))
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::os::windows::ffi::OsStrExt;
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Duration;
+
+    #[test]
+    fn pipe_client_accepts_a_server_running_as_the_same_user() {
+        let name = format!(
+            r"\\.\pipe\orchestre-gui-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        );
+        let server_name = name.clone();
+        let (ready_tx, ready_rx) = mpsc::channel();
+        let server = thread::spawn(move || serve_one(&server_name, ready_tx));
+        ready_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("test pipe was not created");
+        let mut client = connect_pipe(&name).expect("same-user pipe server");
+        client.write_all(b"ping").expect("client write");
+        let mut buf = [0u8; 4];
+        client.read_exact(&mut buf).expect("client read");
+        assert_eq!(&buf, b"pong");
+        server.join().expect("server thread").expect("server");
+    }
+
+    fn serve_one(name: &str, ready: mpsc::Sender<()>) -> io::Result<()> {
+        use windows::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+        use windows::Win32::Storage::FileSystem::{ReadFile, WriteFile, PIPE_ACCESS_DUPLEX};
+        use windows::Win32::System::Pipes::{
+            ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_TYPE_BYTE, PIPE_WAIT,
+        };
+
+        let wide: Vec<u16> = std::ffi::OsStr::new(name)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        let handle = unsafe {
+            CreateNamedPipeW(
+                windows::core::PCWSTR(wide.as_ptr()),
+                PIPE_ACCESS_DUPLEX,
+                PIPE_TYPE_BYTE | PIPE_WAIT,
+                1,
+                64,
+                64,
+                0,
+                None,
+            )
+        };
+        if handle == INVALID_HANDLE_VALUE || handle.is_invalid() {
+            let _ = ready.send(());
+            return Err(io::Error::last_os_error());
+        }
+        let _ = ready.send(());
+        let connected = unsafe { ConnectNamedPipe(handle, None) };
+        if connected.is_err() {
+            let code = io::Error::last_os_error().raw_os_error();
+            // ERROR_PIPE_CONNECTED: the client arrived before ConnectNamedPipe.
+            if code != Some(535) {
+                unsafe {
+                    let _ = CloseHandle(handle);
+                }
+                return Err(io::Error::last_os_error());
+            }
+        }
+        let mut buf = [0u8; 4];
+        let mut read = 0u32;
+        unsafe { ReadFile(handle, Some(&mut buf), Some(&mut read), None) }.map_err(win_error)?;
+        if &buf[..read as usize] != b"ping" {
+            unsafe {
+                let _ = DisconnectNamedPipe(handle);
+                let _ = CloseHandle(handle);
+            }
+            return Err(io::Error::other("server did not receive ping"));
+        }
+        let mut written = 0u32;
+        unsafe { WriteFile(handle, Some(b"pong"), Some(&mut written), None) }.map_err(win_error)?;
+        unsafe {
+            let _ = DisconnectNamedPipe(handle);
+            let _ = CloseHandle(handle);
+        }
+        Ok(())
     }
 }
