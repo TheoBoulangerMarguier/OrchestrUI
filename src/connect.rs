@@ -91,7 +91,7 @@ fn open_windows_pipe() -> Result<Connection, String> {
         if crate::transport::pipe_listening(&name) {
             match connect_named(&name, Some(child)) {
                 Ok(connection) => return Ok(connection),
-                Err((error, Some(returned))) => child = returned,
+                Err((_error, Some(returned))) => child = returned,
                 Err((error, None)) => return Err(error),
             }
         } else if child.try_wait().ok().flatten().is_some() {
