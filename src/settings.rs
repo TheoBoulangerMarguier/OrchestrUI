@@ -16,10 +16,11 @@ pub enum ThemeChoice {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum ConnectChoice {
-    /// Try the real orchestrator pipe, then start the fake server.
+    /// Try `orchestre serve`, then start the fake server.
     #[default]
     Auto,
     Fake,
+    /// `orchestre serve` only. On Windows this is the named pipe.
     Pipe,
 }
 

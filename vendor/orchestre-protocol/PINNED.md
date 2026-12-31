@@ -1,6 +1,7 @@
 Vendored from https://github.com/TheoBoulangerMarguier/Orchestre
-commit e4bf58dd78fd2327af6e3172ea04d66c5f563f2b34e37c58dbe745e621979379
+commit 398baefac9e2fe723c7f20d8902d68db835dff3a25ae1206ee457b7efb9af96e
 crate crates/orchestre-protocol
 
 Cargo on this toolchain cannot fetch that repository because it uses SHA-256 object IDs
-(`fatal: mismatched algorithms: client sha1; server sha256`). The copy is the pin.
+(`unknown remote object format 'sha256'`). The copy is the pin. The crate manifest
+is rewritten so the copy builds outside the Orchestre workspace.
