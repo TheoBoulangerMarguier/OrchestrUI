@@ -183,54 +183,47 @@ fn overlapped_transfer(
         hEvent: event,
         ..Default::default()
     };
-    let mut transferred = 0u32;
+    // With an OVERLAPPED pointer, the immediate byte count is unreliable.
+    // GetOverlappedResult is the count for both a completed call and a pending one.
     let started = unsafe {
         if write {
-            WriteFile(
-                handle,
-                Some(write_buf),
-                Some(&mut transferred),
-                Some(&mut overlapped),
-            )
+            WriteFile(handle, Some(write_buf), None, Some(&mut overlapped))
         } else {
-            ReadFile(
-                handle,
-                Some(buf),
-                Some(&mut transferred),
-                Some(&mut overlapped),
-            )
+            ReadFile(handle, Some(buf), None, Some(&mut overlapped))
         }
     };
     let result = match started {
-        Ok(()) => Ok(transferred as usize),
+        Ok(()) => {
+            let mut done = 0u32;
+            match unsafe { GetOverlappedResult(handle, &overlapped, &mut done, true) } {
+                Ok(()) => Ok(done as usize),
+                Err(error) => pipe_io_error(write, error),
+            }
+        }
         Err(error) if win32_code(&error) == 997 => {
             // ERROR_IO_PENDING
             let mut done = 0u32;
             match unsafe { GetOverlappedResult(handle, &overlapped, &mut done, true) } {
                 Ok(()) => Ok(done as usize),
-                Err(error) => {
-                    let code = win32_code(&error);
-                    if !write && matches!(code, 109 | 233) {
-                        Ok(0)
-                    } else {
-                        Err(win_error(error))
-                    }
-                }
+                Err(error) => pipe_io_error(write, error),
             }
         }
-        Err(error) => {
-            let code = win32_code(&error);
-            if !write && matches!(code, 109 | 233) {
-                Ok(0)
-            } else {
-                Err(win_error(error))
-            }
-        }
+        Err(error) => pipe_io_error(write, error),
     };
     unsafe {
         let _ = CloseHandle(event);
     }
     result
+}
+
+#[cfg(windows)]
+fn pipe_io_error(write: bool, error: windows::core::Error) -> io::Result<usize> {
+    let code = win32_code(&error);
+    if !write && matches!(code, 109 | 233) {
+        Ok(0)
+    } else {
+        Err(win_error(error))
+    }
 }
 
 /// True when a named-pipe instance is waiting. This does not connect, because

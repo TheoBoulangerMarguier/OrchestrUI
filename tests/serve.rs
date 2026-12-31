@@ -77,11 +77,19 @@ fn serve_hello_starts_a_fake_turn_and_auto_falls_back_when_serve_is_missing() {
             .unwrap();
         wait_for(&connection.client, &mut view, |view| view.ended.is_some());
         assert!(
+            view.ended.is_some(),
+            "turn did not end: last_error={:?} items={:?}",
+            view.last_error,
+            view.items
+        );
+        assert!(
             view.items.iter().any(|item| matches!(
                 item,
                 TranscriptItem::Assistant { text } if text.contains("fake provider")
             )),
-            "expected the fake provider reply, items: {:?}",
+            "expected the fake provider reply, ended={:?} last_error={:?} items: {:?}",
+            view.ended,
+            view.last_error,
             view.items
         );
     }
