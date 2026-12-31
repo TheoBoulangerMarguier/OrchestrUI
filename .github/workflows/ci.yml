@@ -37,6 +37,21 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
 
+      - name: Build orchestre serve
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dest = Join-Path $env:RUNNER_TEMP "Orchestre"
+          if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
+          git clone --filter=blob:none https://github.com/TheoBoulangerMarguier/Orchestre.git $dest
+          git -C $dest checkout --detach 6cb80cc7ce76a0dee59187ee3b393da3e2ede7706706973b847df7448ed7672e
+          cargo build --manifest-path (Join-Path $dest "Cargo.toml") -p orchestre-cli
+          $bin = Join-Path $dest "target/debug/orchestre.exe"
+          if (-not (Test-Path $bin)) { throw "orchestre.exe was not built" }
+          Add-Content -Path $env:GITHUB_ENV -Value "ORCHESTRE_BIN=$bin"
+          Add-Content -Path $env:GITHUB_ENV -Value "ORCHESTRE_REQUIRE_SERVE=1"
+          Add-Content -Path $env:GITHUB_ENV -Value "ORCHESTRE_FAKE=1"
+
       - name: Tests
         run: cargo test --all-targets --all-features
 
@@ -59,6 +74,17 @@ jobs:
         with:
           name: theme-results
           path: theme-results
+
+      - name: Serve connection
+        shell: pwsh
+        run: ./scripts/serve-check.ps1 -Exe target/debug/orchestre-gui.exe -Serve $env:ORCHESTRE_BIN -OutDir serve-results
+
+      - name: Upload serve screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: serve-results
+          path: serve-results
 
       - name: Secret scan
         shell: pwsh

@@ -22,7 +22,7 @@ The script copies the programs to `%LOCALAPPDATA%\Orchestre\gui` and adds a Star
 
 ## First launch
 
-Start Orchestre from the Start menu, or run `orchestre-gui.exe`. If the orchestrator pipe `\\.\pipe\orchestre-<user SID>` is not there, the window starts the fake server on `127.0.0.1` and says so in the session list. The MS2 command-line client does not open that pipe and does not speak protocol 1.0, so installing that client does not change this fallback.
+Start Orchestre from the Start menu, or run `orchestre-gui.exe`. The window talks to `orchestre serve` on `\\.\pipe\orchestre-<user SID>`. If that pipe is not already there, the window starts `orchestre serve` when it can find `orchestre.exe`. If serve cannot be started, the window starts the fake server on `127.0.0.1` and says so in the session list. The GUI does not scrape `orchestre chat` or `orchestre run`.
 
 `orchestre-gui.exe --demo` runs one fake turn.
 

@@ -1,6 +1,6 @@
 # Orchestre GUI
 
-Windows GUI client for the Orchestre orchestrator. GPUI 0.3 and GPUI Kit 1.2. Protocol types are vendored from Orchestre commit `e4bf58d` in `vendor/orchestre-protocol`.
+Windows GUI client for the Orchestre orchestrator. GPUI 0.3 and GPUI Kit 1.2. Protocol types are vendored from Orchestre commit `6cb80cc` in `vendor/orchestre-protocol`. The window talks to `orchestre serve`. It does not scrape `orchestre chat` or `orchestre run`.
 
 ## Commands
 

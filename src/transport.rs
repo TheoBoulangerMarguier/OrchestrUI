@@ -1,7 +1,9 @@
-//! Byte streams for the fake server and, on Windows, the real named pipe.
+//! Byte streams for the fake server, `orchestre serve` stdio, and the Windows named pipe.
 
 use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::process::{ChildStdin, ChildStdout};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub const FAKE_ADDR: &str = "127.0.0.1:17429";
@@ -25,6 +27,55 @@ pub fn connect_fake(addr: &str) -> io::Result<TcpStream> {
 
 pub fn bind_fake(addr: &str) -> io::Result<TcpListener> {
     TcpListener::bind(addr)
+}
+
+/// Stdio of a child `orchestre serve --stdio`. The child handle stays with the connection.
+pub struct ServeStdio {
+    stdin: Arc<Mutex<ChildStdin>>,
+    stdout: Arc<Mutex<ChildStdout>>,
+}
+
+impl ServeStdio {
+    pub fn new(stdin: ChildStdin, stdout: ChildStdout) -> Self {
+        Self {
+            stdin: Arc::new(Mutex::new(stdin)),
+            stdout: Arc::new(Mutex::new(stdout)),
+        }
+    }
+}
+
+impl Read for ServeStdio {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.stdout
+            .lock()
+            .map_err(|_| io::Error::other("serve stdout lock poisoned"))?
+            .read(buf)
+    }
+}
+
+impl Write for ServeStdio {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.stdin
+            .lock()
+            .map_err(|_| io::Error::other("serve stdin lock poisoned"))?
+            .write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.stdin
+            .lock()
+            .map_err(|_| io::Error::other("serve stdin lock poisoned"))?
+            .flush()
+    }
+}
+
+impl Stream for ServeStdio {
+    fn try_clone_box(&self) -> io::Result<Box<dyn Stream>> {
+        Ok(Box::new(Self {
+            stdin: Arc::clone(&self.stdin),
+            stdout: Arc::clone(&self.stdout),
+        }))
+    }
 }
 
 /// Named pipe of the real orchestrator: `\\.\pipe\orchestre-<user SID>`.
@@ -58,23 +109,25 @@ pub fn connect_pipe(name: &str) -> io::Result<std::fs::File> {
         .open(name)
 }
 
+/// True when a named-pipe instance is waiting. This does not connect, because
+/// `orchestre serve` handles one client and exits when that client disconnects.
+#[cfg(windows)]
+pub fn pipe_listening(name: &str) -> bool {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    let wide: Vec<u16> = OsStr::new(name)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    unsafe {
+        windows::Win32::System::Pipes::WaitNamedPipeW(windows::core::PCWSTR(wide.as_ptr()), 50)
+            .as_bool()
+    }
+}
+
 #[cfg(windows)]
 impl Stream for std::fs::File {
     fn try_clone_box(&self) -> io::Result<Box<dyn Stream>> {
         Ok(Box::new(self.try_clone()?))
-    }
-}
-
-pub fn pipe_available() -> bool {
-    #[cfg(windows)]
-    {
-        orchestrator_pipe_name()
-            .ok()
-            .and_then(|name| connect_pipe(&name).ok())
-            .is_some()
-    }
-    #[cfg(not(windows))]
-    {
-        false
     }
 }

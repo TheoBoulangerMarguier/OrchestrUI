@@ -2,8 +2,8 @@
 
 use crate::safety::strip_display;
 use orchestre_protocol::{
-    ContentBlock, Decision, Envelope, Event, LiveEvent, PermissionAction, Scope, ServerMessage,
-    SessionInfo, Status, ToolStatus, TurnEndReason, UsageSnapshot,
+    ContentBlock, Decision, Envelope, ErrorCode, Event, LiveEvent, PermissionAction, Scope,
+    ServerMessage, SessionInfo, Status, ToolStatus, TurnEndReason, UsageSnapshot,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -52,6 +52,8 @@ pub struct SessionView {
     pub budget_warning: Option<String>,
     pub permission: Option<PendingPermission>,
     pub last_error: Option<String>,
+    pub last_error_code: Option<ErrorCode>,
+    pub welcomed: bool,
     pub sessions: Vec<SessionInfo>,
     pub last_turn: u32,
     pub ended: Option<TurnEndReason>,
@@ -212,6 +214,7 @@ impl SessionView {
     pub fn apply_live(&mut self, event: &LiveEvent) {
         match event {
             LiveEvent::Welcome { sessions, .. } => {
+                self.welcomed = true;
                 self.sessions = sessions.clone();
             }
             LiveEvent::Sessions { sessions } => {
@@ -246,8 +249,9 @@ impl SessionView {
             LiveEvent::BudgetWarning { limit, used, max } => {
                 self.budget_warning = Some(format!("{limit:?} at {used:.2} of {max:.2}"));
             }
-            LiveEvent::Error { message, .. } => {
+            LiveEvent::Error { code, message } => {
                 self.last_error = Some(message.clone());
+                self.last_error_code = Some(*code);
             }
             LiveEvent::Unknown { .. } => {}
         }

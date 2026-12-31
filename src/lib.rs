@@ -6,6 +6,7 @@ pub mod fake;
 pub mod frames;
 pub mod model;
 pub mod safety;
+pub mod serve;
 pub mod settings;
 pub mod transport;
 

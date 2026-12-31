@@ -159,7 +159,9 @@ impl Gui {
                 if let Some(connection) = &this.connection {
                     changed = connection.client.drain(&mut this.view);
                 }
-                if this.view.last_error.as_deref() == Some("do you trust this folder?") {
+                if this.view.last_error_code == Some(orchestre_protocol::ErrorCode::TrustRequired)
+                    || this.view.last_error.as_deref() == Some("do you trust this folder?")
+                {
                     this.trust_prompt = true;
                 }
                 if this.view.permission.is_some() && this.permission_opened.is_none() {
@@ -248,7 +250,9 @@ impl Gui {
     fn workspace(&self, cx: &App) -> String {
         let typed = self.workspace_edit.read(cx).value().to_string();
         if typed.trim().is_empty() {
-            "project".into()
+            std::env::current_dir()
+                .map(|path| path.to_string_lossy().into_owned())
+                .unwrap_or_else(|_| "project".into())
         } else {
             typed
         }
@@ -258,6 +262,8 @@ impl Gui {
         let workspace = self.workspace(cx);
         self.settings.workspace = workspace.clone();
         let _ = self.settings.save(&settings_path());
+        self.view.last_error = None;
+        self.view.last_error_code = None;
         if let Some(connection) = &self.connection {
             let _ = connection.client.send(Command::StartSession {
                 workspace,

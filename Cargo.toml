@@ -19,7 +19,7 @@ name = "orchestre-fake"
 path = "src/bin/orchestre-fake.rs"
 
 [dependencies]
-# Vendored pin of Orchestre e4bf58d. Cargo cannot fetch that SHA-256 git remote.
+# Vendored pin of Orchestre 6cb80cc. Cargo cannot fetch that SHA-256 git remote.
 orchestre-protocol = { path = "vendor/orchestre-protocol" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
