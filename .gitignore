@@ -1,5 +1,7 @@
 # Build output
 /target/
+/spike/target/
+/vendor/**/target/
 /build/
 /out/
 /dist/
