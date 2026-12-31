@@ -77,11 +77,14 @@ $env:ORCHESTRE_BIN = $Serve
 
 $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $pipe = "\\.\pipe\orchestre-$sid"
-$serve = Start-Process -FilePath $Serve -ArgumentList @('serve', '--fake') -PassThru -WindowStyle Hidden
+# $Serve is a [string] parameter. PowerShell names are case-insensitive, so a
+# variable named $serve would be converted back to that string and lose Id.
+$serveProcess = Start-Process -FilePath $Serve -ArgumentList @('serve', '--fake') -PassThru -WindowStyle Hidden
+$servePid = $serveProcess.Id
 $ready = $false
 for ($i = 0; $i -lt 80; $i++) {
-    if ($serve.HasExited) {
-        throw "orchestre serve exited with code $($serve.ExitCode)"
+    if ($serveProcess.HasExited) {
+        throw "orchestre serve exited with code $($serveProcess.ExitCode)"
     }
     if ([ServeNative]::WaitNamedPipe($pipe, 100)) {
         $ready = $true
@@ -140,7 +143,7 @@ try {
     if ($gui.HasExited) {
         throw 'the GUI exited after connecting'
     }
-    if ($serve.HasExited) {
+    if ($serveProcess.HasExited) {
         throw 'orchestre serve exited while the window was open'
     }
     @{ pipe = $pipe; screenshot = $shot } | ConvertTo-Json | Set-Content (Join-Path $OutDir 'serve-results.json')
@@ -150,7 +153,7 @@ finally {
     if ($null -ne $gui -and -not $gui.HasExited) {
         Stop-Process -Id $gui.Id -Force
     }
-    if (-not $serve.HasExited) {
-        Stop-Process -Id $serve.Id -Force
+    if ($null -ne $serveProcess -and -not $serveProcess.HasExited) {
+        Stop-Process -Id $servePid -Force
     }
 }
