@@ -67,10 +67,11 @@ terminal_scrollback = 10000
 $utf8 = New-Object System.Text.UTF8Encoding $false
 [System.IO.File]::WriteAllText((Join-Path $dir 'gui.toml'), $settings, $utf8)
 
-$home = Join-Path $env:RUNNER_TEMP 'orchestre-serve-home'
-if (Test-Path $home) { Remove-Item -Recurse -Force $home }
-New-Item -ItemType Directory -Force $home | Out-Null
-$env:ORCHESTRE_HOME = $home
+# $HOME is a read-only automatic variable on the Windows runner.
+$serveHome = Join-Path $env:RUNNER_TEMP 'orchestre-serve-home'
+if (Test-Path $serveHome) { Remove-Item -Recurse -Force $serveHome }
+New-Item -ItemType Directory -Force $serveHome | Out-Null
+$env:ORCHESTRE_HOME = $serveHome
 $env:ORCHESTRE_FAKE = '1'
 $env:ORCHESTRE_BIN = $Serve
 
