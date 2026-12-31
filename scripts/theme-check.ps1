@@ -1,5 +1,5 @@
 # Launch the product window in light and dark, then check that the window pixels change.
-# Settings are the path that applies the theme. A button click is recorded when UI Automation can see it.
+# The runner console can cover the window, so the shot is taken from the Orchestre window itself.
 
 param(
     [Parameter(Mandatory)][string]$Exe,
@@ -14,13 +14,40 @@ $Exe = (Resolve-Path $Exe).Path
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
 Add-Type -TypeDefinition @'
 using System;
+using System.Text;
 using System.Runtime.InteropServices;
 public static class ThemeNative {
+    public delegate bool EnumProc(IntPtr window, IntPtr state);
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+    [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc callback, IntPtr state);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr window, StringBuilder text, int count);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out RECT rect);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr window, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr hdc, uint flags);
+
+    public static IntPtr FindByProcessAndTitle(uint processId, string title) {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((window, state) => {
+            uint owner;
+            GetWindowThreadProcessId(window, out owner);
+            if (owner != processId || !IsWindowVisible(window)) {
+                return true;
+            }
+            var text = new StringBuilder(256);
+            GetWindowText(window, text, text.Capacity);
+            if (text.ToString() == title) {
+                found = window;
+                return false;
+            }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
 }
 '@
 
@@ -46,17 +73,21 @@ function Wait-Window([System.Diagnostics.Process]$process) {
         if ($process.HasExited) {
             throw "the GUI exited with code $($process.ExitCode)"
         }
-        if ($process.MainWindowHandle -ne [IntPtr]::Zero) {
-            return $process.MainWindowHandle
+        $window = [ThemeNative]::FindByProcessAndTitle([uint32]$process.Id, 'Orchestre')
+        if ($window -ne [IntPtr]::Zero) {
+            return $window
         }
     }
-    throw 'the GUI window did not appear'
+    throw 'the Orchestre window did not appear'
 }
 
 function Save-WindowShot([IntPtr]$window, [string]$name) {
+    $topmost = [IntPtr](-1)
     [void][ThemeNative]::ShowWindow($window, 9)
+    [void][ThemeNative]::SetWindowPos($window, $topmost, 0, 0, 0, 0, 0x0001 -bor 0x0002 -bor 0x0040)
     [void][ThemeNative]::SetForegroundWindow($window)
-    Start-Sleep -Milliseconds 400
+    # GPUI paints after the window exists. A short wait keeps the first shot from being blank.
+    Start-Sleep -Seconds 2
     $rect = New-Object ThemeNative+RECT
     if (-not [ThemeNative]::GetWindowRect($window, [ref]$rect)) {
         throw "could not read the window rectangle for $name"
@@ -65,7 +96,13 @@ function Save-WindowShot([IntPtr]$window, [string]$name) {
     $height = [Math]::Max(1, $rect.Bottom - $rect.Top)
     $bitmap = [System.Drawing.Bitmap]::new($width, $height)
     $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-    $graphics.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bitmap.Size)
+    $hdc = $graphics.GetHdc()
+    # 2 is PW_RENDERFULLCONTENT, which includes DirectComposition windows.
+    $printed = [ThemeNative]::PrintWindow($window, $hdc, 2)
+    $graphics.ReleaseHdc($hdc)
+    if (-not $printed) {
+        $graphics.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bitmap.Size)
+    }
     $path = Join-Path $OutDir "$name.png"
     $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
     $graphics.Dispose()
