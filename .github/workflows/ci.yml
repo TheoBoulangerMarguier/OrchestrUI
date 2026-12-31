@@ -46,6 +46,20 @@ jobs:
       - name: Audit
         run: cargo audit
 
+      - name: Build the GUI
+        run: cargo build --bin orchestre-gui --bin orchestre-fake
+
+      - name: Dark theme
+        shell: pwsh
+        run: ./scripts/theme-check.ps1 -Exe target/debug/orchestre-gui.exe -OutDir theme-results
+
+      - name: Upload theme screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: theme-results
+          path: theme-results
+
       - name: Secret scan
         shell: pwsh
         run: |
